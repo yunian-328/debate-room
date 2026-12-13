@@ -134,8 +134,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if private_preview:
         custom_base = settings.openrouter_base_url != "https://openrouter.ai/api/v1"
         custom_models = [m.strip() for m in settings.custom_models.split(",") if m.strip()]
-        if custom_base:
-            scenarios = use_custom_models(scenarios, custom_models or ["deepseek-chat"])
+        if custom_models:
+            # 显式配置的模型优先（OpenRouter 官方端点或自定义端点均可），
+            # 通过 custom-N 厂商标签满足路由器的跨厂商多样性约束。
+            scenarios = use_custom_models(scenarios, custom_models)
+        elif custom_base:
+            scenarios = use_custom_models(scenarios, ["deepseek-chat"])
         else:
             scenarios = use_free_preview_models(scenarios)
     storage = Storage(settings.database_path)
@@ -290,7 +294,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/v1/hooks/github", status_code=status.HTTP_202_ACCEPTED)
     async def github_hook(request: Request) -> dict[str, Any]:
         if private_preview:
-            raise HTTPException(status_code=404, detail="真实预览未启用 GitHub Webhook")
+            raise HTTPException(404, detail="真实预览未启用 GitHub Webhook")
         body = await request.body()
         if settings.github_webhook_secret:
             supplied = request.headers.get("X-Hub-Signature-256", "")
@@ -309,7 +313,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not isinstance(payload, dict):
             raise HTTPException(status_code=400, detail="Webhook 内容必须是 JSON 对象")
 
-        event = request.headers.get("X-GitHub-Event", "")
+        event = request.headers.get("X-Git-GitHub-Event", "")
         if event == "ping":
             return {"status": "pong"}
         if event != "pull_request":
