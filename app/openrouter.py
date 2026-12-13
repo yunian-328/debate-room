@@ -61,8 +61,15 @@ class OpenRouterClient:
         max_tokens: int,
         timeout_seconds: float,
     ) -> ModelResponse:
-        if not self.custom and spec.model not in FREE_PREVIEW_MODELS:
-            raise ReviewError(ErrorKind.BAD_REQUEST, "预览仅允许明确配置的免费模型", model=spec.model)
+        # 官方端点白名单：免费预览模型，或部署者通过 CUSTOM_MODELS
+        # 显式配置并自带密钥付费的模型；自定义端点完全交由部署者负责。
+        configured = {m.strip() for m in self.settings.custom_models.split(",") if m.strip()}
+        if not self.custom and spec.model not in FREE_PREVIEW_MODELS and spec.model not in configured:
+            raise ReviewError(
+                ErrorKind.BAD_REQUEST,
+                "预览仅允许免费预览模型或 CUSTOM_MODELS 明确配置的模型",
+                model=spec.model,
+            )
         started = time.monotonic()
         payload: dict[str, Any] = {
             "model": spec.model,
